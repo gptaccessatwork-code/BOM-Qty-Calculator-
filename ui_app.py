@@ -57,106 +57,6 @@ class Divider(ctk.CTkFrame):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Duplicate Resolver Panel
-# ─────────────────────────────────────────────────────────────────────────────
-
-class DuplicateResolverPanel(ctk.CTkFrame):
-    """
-    A collapsible scrollable panel that appears when multiple rows match
-    the searched part number.  Exposes *selected_rows* after the user picks.
-    """
-
-    def __init__(self, master, engine: BOMEngine, matches: list[BOMRow],
-                 on_resolve, **kw):
-        super().__init__(master, corner_radius=10, **kw)
-        self._engine = engine
-        self._matches = matches
-        self._on_resolve = on_resolve
-        self._vars: list[tk.BooleanVar] = []
-        self._build()
-
-    def _build(self):
-        # Header row
-        hdr = ctk.CTkFrame(self, fg_color="transparent")
-        hdr.pack(fill="x", padx=12, pady=(10, 4))
-
-        ctk.CTkLabel(
-            hdr,
-            text=f"⚠  {len(self._matches)} occurrences found — select instance(s) to analyze",
-            font=ctk.CTkFont(size=13, weight="bold"),
-            text_color=WARNING,
-        ).pack(side="left")
-
-        # "Select All" toggle
-        self._all_var = tk.BooleanVar(value=False)
-        ctk.CTkCheckBox(
-            hdr, text="All", variable=self._all_var,
-            command=self._toggle_all,
-            checkbox_width=18, checkbox_height=18,
-        ).pack(side="right", padx=(0, 4))
-
-        Divider(self).pack(fill="x", padx=12, pady=4)
-
-        # Scrollable list
-        scroll = ctk.CTkScrollableFrame(self, height=180, corner_radius=8)
-        scroll.pack(fill="both", expand=True, padx=12, pady=(0, 8))
-
-        for match in self._matches:
-            var = tk.BooleanVar(value=False)
-            self._vars.append(var)
-
-            card = ctk.CTkFrame(scroll, corner_radius=8)
-            card.pack(fill="x", pady=3)
-
-            ctk.CTkCheckBox(
-                card, text="", variable=var,
-                checkbox_width=18, checkbox_height=18,
-                width=30,
-            ).pack(side="left", padx=8, pady=6)
-
-            # Context lines
-            ctx = "\n".join(self._engine.context_lines(match, window=2))
-            ctk.CTkLabel(
-                card,
-                text=ctx,
-                font=ctk.CTkFont(family="Consolas", size=11),
-                justify="left",
-                anchor="w",
-            ).pack(side="left", fill="x", expand=True, padx=4, pady=6)
-
-        # Analyze button
-        ctk.CTkButton(
-            self,
-            text="Analyze Selected",
-            command=self._submit,
-            fg_color=ACCENT,
-            hover_color=ACCENT_HOVER,
-            height=36,
-            corner_radius=8,
-            font=ctk.CTkFont(size=13, weight="bold"),
-        ).pack(fill="x", padx=12, pady=(0, 12))
-
-    def _toggle_all(self):
-        state = self._all_var.get()
-        for v in self._vars:
-            v.set(state)
-
-    def _submit(self):
-        selected = [
-            self._matches[i]
-            for i, v in enumerate(self._vars)
-            if v.get()
-        ]
-        if not selected:
-            messagebox.showwarning(
-                "No Selection",
-                "Please check at least one occurrence to analyze.",
-            )
-            return
-        self._on_resolve(selected)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
 # Main Application Window
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -169,7 +69,6 @@ class BOMAnalyzerApp(ctk.CTk):
         self.minsize(800, 600)
 
         self._engine = BOMEngine()
-        self._resolver_panel: Optional[DuplicateResolverPanel] = None
 
         self._build_ui()
 
@@ -200,17 +99,26 @@ class BOMAnalyzerApp(ctk.CTk):
     # ── Header ────────────────────────────────────────────────────────
 
     def _build_header(self):
-        bar = ctk.CTkFrame(self, corner_radius=0, height=54, fg_color=ACCENT)
+        bar = ctk.CTkFrame(self, corner_radius=0, height=70, fg_color=ACCENT)
         bar.grid(row=0, column=0, sticky="ew")
         bar.grid_propagate(False)
         bar.grid_columnconfigure(1, weight=1)
 
+        # Main title
         ctk.CTkLabel(
             bar,
             text="⚙  BOM Quantity Roll-Up Analyzer",
             font=ctk.CTkFont(family="Segoe UI", size=17, weight="bold"),
             text_color="white",
-        ).grid(row=0, column=0, padx=20, pady=12, sticky="w")
+        ).grid(row=0, column=0, padx=20, pady=(12, 2), sticky="w")
+
+        # Branding badge
+        ctk.CTkLabel(
+            bar,
+            text="Made by Sankar | v1.0",
+            font=ctk.CTkFont(family="Segoe UI", size=10),
+            text_color="#E0E7FF",  # Light blue-gray for subtle contrast
+        ).grid(row=1, column=0, padx=20, pady=(0, 12), sticky="w")
 
         # Appearance toggle
         self._mode_var = tk.StringVar(value="System")
@@ -222,7 +130,7 @@ class BOMAnalyzerApp(ctk.CTk):
             font=ctk.CTkFont(size=12),
             width=200,
         )
-        seg.grid(row=0, column=1, padx=20, sticky="e")
+        seg.grid(row=0, column=1, rowspan=2, padx=20, pady=12, sticky="e")
 
     # ── File card ─────────────────────────────────────────────────────
 
@@ -315,12 +223,6 @@ class BOMAnalyzerApp(ctk.CTk):
         )
         self._clear_btn.grid(row=1, column=3, padx=(6, 0))
 
-        # ── Resolver panel placeholder ─────────────────────────────────
-        self._resolver_container = ctk.CTkFrame(
-            self._search_outer, fg_color="transparent"
-        )
-        self._resolver_container.grid(row=1, column=0, sticky="ew", padx=14, pady=(8, 0))
-
     # ── Output area ───────────────────────────────────────────────────
 
     def _build_output_area(self):
@@ -381,23 +283,7 @@ class BOMAnalyzerApp(ctk.CTk):
         self._output_box.configure(state="normal")
         self._output_box.delete("1.0", "end")
         self._output_box.configure(state="disabled")
-        self._hide_resolver()
         self._set_status("Cleared")
-
-    def _hide_resolver(self):
-        if self._resolver_panel:
-            self._resolver_panel.destroy()
-            self._resolver_panel = None
-
-    def _show_resolver(self, matches: list[BOMRow]):
-        self._hide_resolver()
-        self._resolver_panel = DuplicateResolverPanel(
-            self._resolver_container,
-            engine=self._engine,
-            matches=matches,
-            on_resolve=self._run_traversal_for_rows,
-        )
-        self._resolver_panel.pack(fill="x")
 
     # ------------------------------------------------------------------
     # Event Handlers
@@ -465,7 +351,6 @@ class BOMAnalyzerApp(ctk.CTk):
             messagebox.showwarning("No Input", "Please enter a part number.")
             return
 
-        self._hide_resolver()
         self._set_status(f"Searching for '{part_number}'…")
         self._analyze_btn.configure(state="disabled", text="Analyzing…")
         self._progress.configure(mode="indeterminate")
@@ -499,24 +384,16 @@ class BOMAnalyzerApp(ctk.CTk):
             )
             return
 
-        if len(matches) == 1:
-            self._set_status(f"Found 1 match — running traversal")
-            self._run_traversal_for_rows([matches[0]])
-        else:
-            self._set_status(
-                f"Found {len(matches)} occurrences — resolve duplicate",
-                (WARNING, WARNING),
-            )
-            self._append_output(
-                f"\n{'─'*60}\n🔍 Search: {part_number}\n"
-                f"⚠  {len(matches)} occurrences found. Select instance(s) below.\n"
-            )
-            self._show_resolver(matches)
-            self._progress.set(0)
+        # Automatically process all matches (single or multiple)
+        self._set_status(f"Found {len(matches)} occurrence(s) — running traversal for all")
+        self._append_output(
+            f"\n{'─'*60}\n🔍 Search: {part_number}\n"
+            f"✓ Found {len(matches)} occurrence(s). Processing all...\n"
+        )
+        self._run_traversal_for_rows(matches)
 
     def _run_traversal_for_rows(self, rows: list[BOMRow]):
-        """Execute traversal for each selected row sequentially in a thread."""
-        self._hide_resolver()
+        """Execute traversal for each row sequentially in a thread and aggregate results."""
         self._set_status("Running traversal…")
         self._analyze_btn.configure(state="disabled", text="Traversing…")
         self._progress.configure(mode="indeterminate")
@@ -537,8 +414,13 @@ class BOMAnalyzerApp(ctk.CTk):
         self._progress.set(1)
         self._analyze_btn.configure(state="normal", text="Analyze BOM")
 
+        # Render each individual result
         for bom_row, result in results:
             self._render_result(bom_row, result)
+
+        # Calculate and display grand total
+        grand_total = sum(result.cumulative_qty for _, result in results)
+        self._render_grand_total(grand_total, len(results))
 
         self._set_status(
             f"Done — {len(results)} traversal(s) completed", (SUCCESS, SUCCESS)
@@ -553,6 +435,16 @@ class BOMAnalyzerApp(ctk.CTk):
         for line in result.audit_lines:
             self._append_output(line)
 
+        self._append_output(sep + "\n")
+
+    def _render_grand_total(self, grand_total: float, count: int):
+        """Display the grand total summary banner at the bottom of the output."""
+        sep = "═" * 60
+        self._append_output(f"\n{sep}")
+        self._append_output(f"🏆 GRAND TOTAL CONSOLIDATED QUANTITY")
+        self._append_output(sep)
+        self._append_output(f"Total Instances Traced: {count}")
+        self._append_output(f"Grand Total Consolidated Quantity: {_fmt(grand_total)}")
         self._append_output(sep + "\n")
 
 
